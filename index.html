@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Mondatágrajzok gyakorlása🚀</title>
+    <style>
+        :root {
+            --accent: #6366f1;
+            --success: #22c55e;
+            --bg: #f8faff;
+        }
+
+        body { 
+            font-family: 'Nunito', sans-serif; 
+            background: #f0f2f5; 
+            display: flex; flex-direction: column; align-items: center; 
+            padding: 20px; margin: 0; min-height: 100vh;
+        }
+
+        .container { 
+            background: white; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+            width: 100%; max-width: 950px; position: relative; min-height: 700px;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        .top-bar { padding: 20px; display: flex; flex-direction: column; gap: 15px; border-bottom: 1px solid #eee; }
+        
+        .filter-group { display: flex; justify-content: center; gap: 12px; }
+        .pill {
+            display: flex; align-items: center; gap: 8px; background: #f0f4ff;
+            padding: 8px 18px; border-radius: 50px; font-weight: 800; font-size: 14px;
+            color: #6366f1; border: 2px solid transparent; cursor: pointer;
+        }
+        .pill:has(input:checked) { background: #6366f1; color: white; }
+        .pill input { display: none; }
+
+        .go-button { 
+            background: #22c55e; color: white; border: none; padding: 12px 30px; 
+            border-radius: 12px; font-size: 16px; font-weight: 800; cursor: pointer; 
+            box-shadow: 0 4px 0 #16a34a; margin: 0 auto;
+        }
+        .go-button:active { transform: translateY(2px); box-shadow: 0 2px 0 #16a34a; }
+
+        .sentence-box { font-size: 24px; font-weight: 800; padding: 20px; text-align: center; color: #333; }
+        
+        .play-area { position: relative; flex-grow: 1; min-height: 450px; margin: 10px; background: #fff; }
+        svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+        line { stroke: #4a5568; stroke-width: 3; stroke-linecap: round; }
+
+        /* Erős szaggatott vonalú slotok */
+        .drop-zone { 
+            position: absolute; width: 140px; min-height: 60px; 
+            border: 3px dashed #4a5568; border-radius: 15px; 
+            background: #fff; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; z-index: 2;
+        }
+        .drop-zone.filled { border: 3px solid #22c55e; border-style: solid; background: #f0fdf4; }
+        .zone-tag { font-size: 12px; font-weight: 900; color: #4a5568; margin-bottom: 2px; }
+
+        /* VÉKONY kék kártyák, nulla árnyékkal az alján */
+        .storage { 
+            padding: 20px; display: flex; gap: 10px; justify-content: center; 
+            flex-wrap: wrap; background: #f8faff; border-top: 1px solid #eee;
+        }
+        
+        .chip { 
+            padding: 6px 15px; background: #6366f1; color: white; border-radius: 8px; 
+            cursor: grab; font-weight: 700; font-size: 14px; border: none;
+            white-space: nowrap; box-shadow: none; margin: 2px;
+        }
+        .chip.correct { background: #22c55e; cursor: default; }
+
+        .celebration { 
+            position: absolute; inset: 0; background: rgba(255,255,255,0.9); 
+            z-index: 100; display: none; align-items: center; justify-content: center; 
+            border-radius: 20px;
+        }
+        .win-card { background: #22c55e; color: white; padding: 30px; border-radius: 20px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="celebration" class="celebration">
+        <div class="win-card">
+            <h1 style="margin:0;">🌟 SZÉP VOLT!</h1>
+            <p>Minden a helyén.</p>
+            <button class="go-button" style="background:white; color:#22c55e; box-shadow: 0 4px 0 #ddd;" onclick="findSentence()">KÖVETKEZŐ 🚀</button>
+        </div>
+    </div>
+
+    <div class="top-bar">
+        <div class="filter-group">
+            <label class="pill" style="opacity: 0.7;"><input type="checkbox" checked disabled> Állítmány</label>
+            <label class="pill"><input type="checkbox" id="filter-a"> Alany</label>
+            <label class="pill"><input type="checkbox" id="filter-t"> Tárgy</label>
+        </div>
+        <button class="go-button" onclick="findSentence()">ÚJ MONDAT 🎲</button>
+    </div>
+
+    <div class="sentence-box" id="sentence-text">Válassz szerkezetet és induljon a játék!</div>
+
+    <div class="play-area" id="canvas">
+        <svg id="svg-lines"></svg>
+        <div id="slots-container"></div>
+    </div>
+
+    <div class="storage" id="word-bank"></div>
+</div>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function beep(f, d) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = f; g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + d);
+        o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + d);
+    }
+
+const sentences = [
+        { s: "Peti és Emma sütit vesznek.", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"vesznek", x:50, y:50}, {t:"A", w:"Peti", x:25, y:230, p:0}, {t:"A", w:"Emma", x:45, y:230, p:0, s:1}, {t:"T", w:"sütit", x:75, y:230, p:0}] },
+        { s: "Gyuri és Tivadar újságokat adtak el.", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"adtak el", x:50, y:50}, {t:"A", w:"Gyuri", x:25, y:230, p:0}, {t:"A", w:"Tivadar", x:45, y:230, p:0, s:1}, {t:"T", w:"újságokat", x:75, y:230, p:0}] },
+        { s: "Peti szeretne almát venni.", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"szeretne", x:50, y:50}, {t:"A", w:"Peti", x:30, y:230, p:0}, {t:"T", w:"venni", x:70, y:230, p:0}, {t:"T", w:"almát", x:70, y:400, p:2}] },
+        { s: "Te el akarod olvasni a könyvet?", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"akarod", x:50, y:50}, {t:"A", w:"te", x:30, y:230, p:0}, {t:"T", w:"olvasni", x:70, y:230, p:0}, {t:"T", w:"könyvet", x:70, y:400, p:2}] },
+        { s: "Én szeretnék festeni egy képet.", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"szeretnék", x:50, y:50}, {t:"A", w:"én", x:30, y:230, p:0}, {t:"T", w:"festeni", x:70, y:230, p:0}, {t:"T", w:"egy képet", x:70, y:400, p:2}] },
+        { s: "Mi láttunk téged úszni.", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"láttunk", x:50, y:50}, {t:"A", w:"mi", x:30, y:230, p:0}, {t:"T", w:"úszni", x:70, y:230, p:0}, {t:"T", w:"téged", x:70, y:400, p:2}] },
+        { s: "Tilos dohányozni.", tags: ["filter-a"], n: [{t: "Á", w: "tilos", x: 50, y: 50}, {t: "A", w: "dohányozni", x: 50, y: 230, p: 0}] },
+        { s: "Kell levegőztetni.", tags: ["filter-a"], n: [{t: "Á", w: "kell", x: 50, y: 50}, {t: "A", w: "levegőztetni", x: 50, y: 230, p: 0}] },
+        { s: "Tilos inni.", tags: ["filter-a"], n: [{t: "Á", w: "tilos", x: 50, y: 50}, {t: "A", w: "inni", x: 50, y: 230, p: 0}] },
+        { s: "Enni kell.", tags: ["filter-a"], n: [{t: "Á", w: "kell", x: 50, y: 50}, {t: "A", w: "enni", x: 50, y: 230, p: 0}] },
+        { s: "Peti kérdezte anyát.", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "kérdezte", x: 50, y: 50}, {t: "A", w: "Peti", x: 30, y: 230, p: 0}, {t: "T", w: "anyát", x: 70, y: 230, p: 0}] },
+        { s: "Mindenki kapcsolja ki a telefonját!", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "kapcsolja ki", x: 50, y: 50}, {t: "A", w: "mindenki", x: 30, y: 230, p: 0}, {t: "T", w: "a telefonját", x: 70, y: 230, p: 0}] },
+        { s: "Matyi ivott egy kávét.", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "ivott", x: 50, y: 50}, {t: "A", w: "Matyi", x: 30, y: 230, p: 0}, {t: "T", w: "egy kávét", x: 70, y: 230, p: 0}] },
+        { s: "Mi könyvet olvastunk volna.", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "olvastunk volna", x: 50, y: 50}, {t: "A", w: "mi", x: 30, y: 230, p: 0}, {t: "T", w: "könyvet", x: 70, y: 230, p: 0}] },
+        { s: "Kriszti ruhát vett.", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "vett", x: 50, y: 50}, {t: "A", w: "Kriszti", x: 30, y: 230, p: 0}, {t: "T", w: "ruhát", x: 70, y: 230, p: 0}] },
+        { s: "Csináljátok meg a házi feladatot!", tags: ["filter-t"], n: [{t: "Á", w: "csináljátok meg", x: 50, y: 50}, {t: "(A)", w: "ti", x: 30, y: 230, p: 0}, {t: "T", w: "a házi feladatot", x: 70, y: 230, p: 0}] },
+        { s: "Megsétáltattam volna a kutyát.", tags: ["filter-t"], n: [{t: "Á", w: "megsétáltattam volna", x: 50, y: 50}, {t: "(A)", w: "én", x: 30, y: 230, p: 0}, {t: "T", w: "a kutyát", x: 70, y: 230, p: 0}] },
+        { s: "Kávét iszol.", tags: ["filter-t"], n: [{t: "Á", w: "iszol", x: 50, y: 50}, {t: "(A)", w: "te", x: 30, y: 230, p: 0}, {t: "T", w: "kávét", x: 70, y: 230, p: 0}] },
+        { s: "Egy képet festettünk.", tags: ["filter-t"], n: [{t: "Á", w: "festettünk", x: 50, y: 50}, {t: "(A)", w: "mi", x: 30, y: 230, p: 0}, {t: "T", w: "egy képet", x: 70, y: 230, p: 0}] },
+        { s: "Sütit evett.", tags: ["filter-t"], n: [{t: "Á", w: "evett", x: 50, y: 50}, {t: "(A)", w: "Ő", x: 30, y: 230, p: 0}, {t: "T", w: "sütit", x: 70, y: 230, p: 0}] },
+        { s: "Ők esznek.", tags: ["filter-a"], n: [{t: "Á", w: "esznek", x: 50, y: 50}, {t: "A", w: "Ők", x: 50, y: 230, p: 0}] },
+        { s: "Luca dolgozott volna.", tags: ["filter-a"], n: [{t: "Á", w: "dolgozott volna", x: 50, y: 50}, {t: "A", w: "Luca", x: 50, y: 230, p: 0}] },
+        { s: "Emese számítógépezik.", tags: ["filter-a"], n: [{t: "Á", w: "számítógépezik", x: 50, y: 50}, {t: "A", w: "Emese", x: 50, y: 230, p: 0}] },
+        { s: "Mindenki okos.", tags: ["filter-a"], n: [{t: "Á", w: "okos", x: 50, y: 50}, {t: "A", w: "Mindenki", x: 50, y: 230, p: 0}] },
+        { s: "Te telefonoztál.", tags: ["filter-a"], n: [{t: "Á", w: "telefonoztál", x: 50, y: 50}, {t: "A", w: "Te", x: 50, y: 230, p: 0}] },
+        { s: "Peti szeretne almát venni. (ism.)", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"szeretne", x:50, y:50}, {t:"A", w:"Peti", x:30, y:230, p:0}, {t:"T", w:"venni", x:70, y:230, p:0}, {t:"T", w:"almát", x:70, y:400, p:2}] },
+        { s: "Te el akarod olvasni a könyvet? (ism.)", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"akarod", x:50, y:50}, {t:"A", w:"te", x:30, y:230, p:0}, {t:"T", w:"olvasni", x:70, y:230, p:0}, {t:"T", w:"könyvet", x:70, y:400, p:2}] },
+        { s: "Én szeretnék festeni egy képet. (ism.)", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"szeretnék", x:50, y:50}, {t:"A", w:"én", x:30, y:230, p:0}, {t:"T", w:"festeni", x:70, y:230, p:0}, {t:"T", w:"egy képet", x:70, y:400, p:2}] },
+        { s: "Mi láttunk téged úszni. (ism.)", tags: ["filter-a", "filter-t"], n: [{t:"Á", w:"láttunk", x:50, y:50}, {t:"A", w:"mi", x:30, y:230, p:0}, {t:"T", w:"úszni", x:70, y:230, p:0}, {t:"T", w:"téged", x:70, y:400, p:2}] },
+        { s: "A gyerekek kenyeret és tejet vesznek.", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "vesznek", x: 50, y: 50}, {t: "A", w: "A gyerekek", x: 25, y: 230, p: 0}, {t: "T", w: "kenyeret", x: 60, y: 230, p: 0}, {t: "T", w: "tejet", x: 85, y: 230, p: 0, s: 2}] },
+        { s: "Eszter almát és körtét evett.", tags: ["filter-a", "filter-t"], n: [{t: "Á", w: "evett", x: 50, y: 50}, {t: "A", w: "Eszter", x: 25, y: 230, p: 0}, {t: "T", w: "almát", x: 60, y: 230, p: 0}, {t: "T", w: "körtét", x: 85, y: 230, p: 0, s: 2}] },
+        { s: "A kutya szalad és ugat.", tags: ["filter-a"], n: [{t: "Á", w: "szalad", x: 35, y: 50}, {t: "Á", w: "ugat", x: 65, y: 50, s: 0}, {t: "A", w: "A kutya", x: 50, y: 230, p: [0, 1]}] },
+        { s: "Peti olvas és tanul.", tags: ["filter-a"], n: [{t: "Á", w: "olvas", x: 35, y: 50}, {t: "Á", w: "tanul", x: 65, y: 50, s: 0}, {t: "A", w: "Peti", x: 50, y: 230, p: [0, 1]}] }
+    ];
+
+    let done = 0, need = 0;
+
+    function findSentence() {
+        document.getElementById("celebration").style.display = "none";
+        const hasA = document.getElementById("filter-a").checked, hasT = document.getElementById("filter-t").checked;
+        const hits = sentences.filter(s => (hasA ? s.tags.includes("filter-a") : !s.tags.includes("filter-a")) && (hasT ? s.tags.includes("filter-t") : !s.tags.includes("filter-t")));
+        if (hits.length > 0) load(hits[Math.floor(Math.random() * hits.length)]);
+    }
+
+    function load(d) {
+        done = 0; need = d.n.filter(x => x.w.trim() !== "").length;
+        document.getElementById("sentence-text").innerText = d.s;
+        const sD = document.getElementById("slots-container"), bD = document.getElementById("word-bank"), svg = document.getElementById("svg-lines");
+        sD.innerHTML = ""; bD.innerHTML = ""; svg.innerHTML = "";
+
+        d.n.forEach((n, i) => {
+            const z = document.createElement("div"); z.className = "drop-zone"; z.id = "z-" + i;
+            z.style.top = n.y + "px"; z.style.left = `calc(${n.x}% - 70px)`;
+            z.innerHTML = `<div class="zone-tag">${n.t}</div>`;
+            z.dataset.match = n.w; z.ondragover = e => e.preventDefault(); z.ondrop = drop;
+            sD.appendChild(z);
+        });
+
+        const words = d.n.map(x => x.w).filter(x => x.trim() !== "").sort(()=>Math.random()-0.5);
+        words.forEach(w => {
+            const c = document.createElement("div"); c.className = "chip"; c.innerText = w; c.id = "c-"+Math.random();
+            c.draggable = true; c.ondragstart = e => { e.dataTransfer.setData("t", w); e.dataTransfer.setData("i", c.id); };
+            bD.appendChild(c);
+        });
+        setTimeout(() => lines(d.n), 100);
+    }
+
+    function drop(e) {
+        e.preventDefault();
+        const t = e.dataTransfer.getData("t"), i = e.dataTransfer.getData("i"), z = e.target.closest(".drop-zone"), c = document.getElementById(i);
+        if (z && !z.querySelector(".chip") && t === z.dataset.match) {
+            beep(600, 0.2); c.className = "chip correct"; c.draggable = false;
+            z.appendChild(c); z.classList.add("filled"); done++;
+            if(done === need) { beep(800, 0.4); document.getElementById("celebration").style.display="flex"; }
+        } else beep(150, 0.3);
+    }
+
+    function lines(nodes) {
+        const svg = document.getElementById("svg-lines"), canv = document.getElementById("canvas").getBoundingClientRect(), zs = document.getElementById("slots-container").children;
+        nodes.forEach((n, i) => {
+            if (n.p !== undefined) {
+                const ps = Array.isArray(n.p) ? n.p : [n.p];
+                ps.forEach(p => {
+                    const r1 = zs[p].getBoundingClientRect(), r2 = zs[i].getBoundingClientRect();
+                    draw(r1.left+r1.width/2-canv.left, r1.bottom-canv.top, r2.left+r2.width/2-canv.left, r2.top-canv.top, svg, false);
+                });
+            }
+            if (n.s !== undefined) {
+                const r1 = zs[n.s].getBoundingClientRect(), r2 = zs[i].getBoundingClientRect();
+                draw(r1.right-canv.left, r1.top+r1.height/2-canv.top, r2.left-canv.left, r2.top+r2.height/2-canv.top, svg, true);
+            }
+        });
+    }
+
+    function draw(x1,y1,x2,y2,svg,h) {
+        const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        l.setAttribute("x1",x1); l.setAttribute("y1",y1); l.setAttribute("x2",x2); l.setAttribute("y2",y2);
+        if (h) l.style.strokeDasharray = "10,5"; svg.appendChild(l);
+    }
+</script>
+</body>
+</html>
